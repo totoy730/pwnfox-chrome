@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Burp Scope Proxy</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      width: 320px;
+      background: #1a1a2e;
+      color: #e0e0e0;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      font-size: 13px;
+    }
+
+    .header {
+      background: #16213e;
+      padding: 11px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid #0f3460;
+    }
+
+    .logo-row { display: flex; align-items: center; gap: 8px; }
+
+    .logo {
+      width: 22px; height: 22px;
+      background: #e8412a; border-radius: 4px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 12px; font-weight: 900; color: white;
+    }
+
+    .title { font-weight: 600; font-size: 14px; color: #fff; }
+    .subtitle { font-size: 10px; color: #8888aa; }
+
+    /* Toggle */
+    .toggle-wrap { display: flex; align-items: center; gap: 5px; }
+    .toggle-lbl { font-size: 11px; color: #8888aa; min-width: 22px; text-align: right; }
+    .toggle { position: relative; width: 36px; height: 20px; }
+    .toggle input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute; inset: 0;
+      background: #333355; border-radius: 20px; cursor: pointer;
+      transition: background .2s;
+    }
+    .slider:before {
+      content: ''; position: absolute;
+      width: 14px; height: 14px;
+      background: #777799; border-radius: 50%;
+      top: 3px; left: 3px;
+      transition: transform .2s, background .2s;
+    }
+    input:checked + .slider { background: #1a3a1a; }
+    input:checked + .slider:before { transform: translateX(16px); background: #4caf50; }
+
+    /* Status */
+    .status {
+      padding: 5px 14px;
+      font-size: 11px;
+      background: #111128;
+      border-bottom: 1px solid #0f3460;
+      display: flex; align-items: center; gap: 6px;
+    }
+    .dot {
+      width: 7px; height: 7px; border-radius: 50%;
+      background: #333355; flex-shrink: 0;
+    }
+    .dot.on { background: #4caf50; box-shadow: 0 0 4px #4caf5055; }
+    .status-msg { color: #7777aa; }
+    .status-msg.on { color: #aaffaa; }
+
+    /* Body */
+    .body { padding: 11px 13px; }
+
+    .lbl {
+      font-size: 10px; text-transform: uppercase;
+      letter-spacing: .7px; color: #6666aa;
+      margin-bottom: 5px; margin-top: 11px;
+    }
+    .lbl:first-child { margin-top: 0; }
+
+    /* Burp row */
+    .burp-row { display: flex; gap: 5px; align-items: center; }
+    input[type=text], input[type=number] {
+      background: #111128; border: 1px solid #2a2a50;
+      border-radius: 5px; color: #e0e0e0;
+      padding: 5px 8px; font-size: 12px;
+      font-family: 'Courier New', monospace;
+      outline: none; transition: border-color .2s;
+    }
+    input:focus { border-color: #e8412a; }
+    .i-host { flex: 1; }
+    .i-port { width: 66px; }
+
+    /* Color select */
+    .color-row { display: flex; gap: 5px; align-items: center; }
+    select {
+      background: #111128; border: 1px solid #2a2a50;
+      border-radius: 5px; color: #e0e0e0;
+      padding: 5px 8px; font-size: 12px;
+      outline: none; cursor: pointer; flex: 1;
+    }
+
+    /* Buttons */
+    button {
+      background: #e8412a; color: white; border: none;
+      border-radius: 5px; padding: 5px 11px;
+      cursor: pointer; font-size: 12px; font-weight: 600;
+      transition: background .15s; white-space: nowrap;
+    }
+    button:hover { background: #ff5540; }
+    button.sec { background: #252545; color: #aaaacc; }
+    button.sec:hover { background: #353565; }
+
+    /* Add row */
+    .add-row { display: flex; gap: 5px; }
+    .add-row input { flex: 1; }
+
+    /* Targets list */
+    .targets {
+      list-style: none; display: flex;
+      flex-direction: column; gap: 3px;
+      max-height: 160px; overflow-y: auto;
+    }
+    .targets::-webkit-scrollbar { width: 3px; }
+    .targets::-webkit-scrollbar-thumb { background: #333355; border-radius: 2px; }
+
+    .t-item {
+      display: flex; align-items: center; gap: 6px;
+      background: #111128; border: 1px solid #1e1e3a;
+      border-radius: 5px; padding: 5px 8px;
+    }
+    .t-arrow { color: #e8412a; font-size: 9px; flex-shrink: 0; }
+    .t-host {
+      flex: 1; font-family: 'Courier New', monospace;
+      font-size: 11px; color: #ccccee;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .t-remove {
+      background: none; border: none; color: #444466;
+      cursor: pointer; padding: 0 2px; font-size: 14px;
+      line-height: 1; transition: color .15s;
+    }
+    .t-remove:hover { background: none; color: #e8412a; }
+
+    .empty { text-align: center; padding: 14px 0; color: #444466; font-size: 11px; }
+
+    .hint { font-size: 10px; color: #444466; margin-top: 4px; }
+
+    /* Footer */
+    .footer {
+      padding: 7px 13px;
+      border-top: 1px solid #0f3460;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .f-info { font-size: 10px; color: #444466; }
+  </style>
+</head>
+<body>
+
+  <div class="header">
+    <div class="logo-row">
+      <div class="logo">B</div>
+      <div>
+        <div class="title">Burp Scope Proxy</div>
+        <div class="subtitle">Only your targets → Burp</div>
+      </div>
+    </div>
+    <div class="toggle-wrap">
+      <span class="toggle-lbl" id="toggleLbl">OFF</span>
+      <label class="toggle">
+        <input type="checkbox" id="enableToggle">
+        <span class="slider"></span>
+      </label>
+    </div>
+  </div>
+
+  <div class="status">
+    <div class="dot" id="dot"></div>
+    <span class="status-msg" id="statusMsg">Inactive — all traffic direct</span>
+  </div>
+
+  <div class="body">
+
+    <div class="lbl">Burp Listener</div>
+    <div class="burp-row">
+      <input type="text" class="i-host" id="burpHost" placeholder="127.0.0.1">
+      <span style="color:#333355">:</span>
+      <input type="number" class="i-port" id="burpPort" placeholder="8080" min="1" max="65535">
+      <button class="sec" id="saveBtn">Save</button>
+    </div>
+
+    <div class="lbl">PwnFox Color (X-PwnFox-Color)</div>
+    <div class="color-row">
+      <select id="colorSelect">
+        <option value="red">Red</option>
+        <option value="orange">Orange</option>
+        <option value="yellow">Yellow</option>
+        <option value="green">Green</option>
+        <option value="cyan">Cyan</option>
+        <option value="blue">Blue</option>
+        <option value="pink">Pink</option>
+        <option value="magenta">Magenta</option>
+        <option value="gray">Gray</option>
+      </select>
+    </div>
+
+    <div class="lbl">Target Scope</div>
+    <div class="add-row">
+      <input type="text" id="targetInput" placeholder="example.com  or  *.api.example.com">
+      <button id="addBtn">+ Add</button>
+    </div>
+    <div class="hint">Exact match por default. Usa <code style="color:#888">*.domain.com</code> para subdomains.</div>
+
+    <div class="lbl" style="display:flex;justify-content:space-between;margin-top:9px;">
+      <span>Targets (<span id="count">0</span>)</span>
+    </div>
+    <ul class="targets" id="targetsList"></ul>
+
+  </div>
+
+  <div class="footer">
+    <span class="f-info" id="fInfo">No targets defined</span>
+    <button class="sec" id="clearBtn" style="font-size:10px;padding:3px 8px;">Clear All</button>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
